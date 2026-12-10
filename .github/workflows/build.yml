@@ -1,0 +1,46 @@
+name: Build Windows UCI Engine
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show compiler version
+        run: g++ --version
+
+      - name: Build (static MinGW executable)
+        run: |
+          g++ -std=c++17 -O3 -march=native -Wall -Wextra -static -static-libgcc -static-libstdc++ src/*.cpp -o my_engine.exe
+
+      - name: Smoke test - UCI handshake and perft
+        run: |
+          out=$(printf 'uci\nisready\nperft 5\nquit\n' | ./my_engine.exe)
+          echo "$out"
+          echo "$out" | grep -q "uciok"
+          echo "$out" | grep -q "readyok"
+          echo "$out" | grep -q "Nodes searched: 4865609"
+
+      - name: Smoke test - search
+        run: |
+          out=$( (echo "position startpos moves e2e4 e7e5"; echo "go depth 6"; sleep 6; echo "quit") | ./my_engine.exe)
+          echo "$out"
+          echo "$out" | grep -q "bestmove"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my_engine
+          path: my_engine.exe
+          if-no-files-found: error
