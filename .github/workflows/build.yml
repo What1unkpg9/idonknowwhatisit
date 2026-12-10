@@ -1,4 +1,4 @@
-name: Build Windows UCI Engine
+name: Build UCI Engine (Windows & Linux)
 
 on:
   push:
@@ -8,7 +8,20 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: my_engine-windows
+            binary_name: my_engine.exe
+            flags: "-O3 -march=native -static -static-libgcc -static-libstdc++"
+          - os: ubuntu-latest
+            artifact_name: my_engine-linux
+            binary_name: my_engine_linux
+            flags: "-O3 -march=x86-64-v2 -static-libgcc -static-libstdc++ -pthread"
+
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
@@ -20,13 +33,14 @@ jobs:
       - name: Show compiler version
         run: g++ --version
 
-      - name: Build (static MinGW executable)
+      - name: Build
         run: |
-          g++ -std=c++17 -O3 -march=native -Wall -Wextra -static -static-libgcc -static-libstdc++ src/*.cpp -o my_engine.exe
+          g++ -std=c++17 -Wall -Wextra ${{ matrix.flags }} src/*.cpp -o ${{ matrix.binary_name }}
 
       - name: Smoke test - UCI handshake and perft
         run: |
-          out=$(printf 'uci\nisready\nperft 5\nquit\n' | ./my_engine.exe)
+          chmod +x ./${{ matrix.binary_name }}
+          out=$(printf 'uci\nisready\nperft 5\nquit\n' | ./${{ matrix.binary_name }})
           echo "$out"
           echo "$out" | grep -q "uciok"
           echo "$out" | grep -q "readyok"
@@ -34,13 +48,13 @@ jobs:
 
       - name: Smoke test - search
         run: |
-          out=$( (echo "position startpos moves e2e4 e7e5"; echo "go depth 6"; sleep 6; echo "quit") | ./my_engine.exe)
+          out=$( (echo "position startpos moves e2e4 e7e5"; echo "go depth 6"; sleep 6; echo "quit") | ./${{ matrix.binary_name }})
           echo "$out"
           echo "$out" | grep -q "bestmove"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: my_engine
-          path: my_engine.exe
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.binary_name }}
           if-no-files-found: error
